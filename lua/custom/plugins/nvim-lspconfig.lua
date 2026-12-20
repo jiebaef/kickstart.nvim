@@ -1,9 +1,24 @@
 return { -- LSP Configuration & Plugins
   'neovim/nvim-lspconfig',
   dependencies = {
-    'mason-org/mason.nvim',
-    'mason-org/mason-lspconfig.nvim',
-    'WhoIsSethDaniel/mason-tool-installer.nvim',
+    {
+      'mason-org/mason.nvim',
+      cond = function()
+        return require('custom.config.env').mason
+      end,
+    },
+    {
+      'mason-org/mason-lspconfig.nvim',
+      cond = function()
+        return require('custom.config.env').mason
+      end,
+    },
+    {
+      'WhoIsSethDaniel/mason-tool-installer.nvim',
+      cond = function()
+        return require('custom.config.env').mason
+      end,
+    },
 
     { 'j-hui/fidget.nvim', opts = {} },
 
@@ -75,16 +90,17 @@ return { -- LSP Configuration & Plugins
 
     local servers = require 'misc.lsp-servers'
 
-    require('mason').setup {
-      registries = {
-        'github:mason-org/mason-registry',
-        'github:Crashdummyy/mason-registry',
-      },
-    }
-
-    local ensure_installed = vim.tbl_keys(servers or {})
-    vim.list_extend(ensure_installed, require 'misc.tools')
-    require('mason-tool-installer').setup { ensure_installed = ensure_installed, run_on_start = false }
+    if require('custom.config.env').mason then
+      require('mason').setup {
+        registries = {
+          'github:mason-org/mason-registry',
+          'github:Crashdummyy/mason-registry',
+        },
+      }
+      local ensure_installed = vim.tbl_keys(servers)
+      vim.list_extend(ensure_installed, require 'misc.tools')
+      require('mason-tool-installer').setup { ensure_installed = ensure_installed, run_on_start = false }
+    end
 
     -- mason-lspconfig supplies installer name mappings; native configuration owns enabling.
     -- Calling its setup would also refresh the registry during ordinary startup.

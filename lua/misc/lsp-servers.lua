@@ -1,4 +1,4 @@
-local helpers = require 'misc.helpers'
+local env = require 'custom.config.env'
 
 -- shared servers
 local servers = {
@@ -81,28 +81,21 @@ local servers = {
   },
 }
 
-local extensions = {}
-
-if helpers.isLinux() then
-  if helpers.hosts.isNas() then
-    servers = {
-      docker_compose_language_service = {},
-      dockerls = {},
-      lua_ls = servers.lua_ls,
-    }
-  elseif helpers.hosts.isNixos() then
-    extensions = {
-      nil_ls = {},
-    }
-  end
-else
-  if helpers.hosts.isWindowsMain() then
-    extensions = {
-      powershell_es = {},
-    }
-  end
+if env.nixos then
+  servers.nil_ls = {}
+end
+if env.windows then
+  servers.powershell_es = {}
 end
 
-servers = vim.tbl_deep_extend('force', servers, extensions)
+for name, options in pairs(env.servers or {}) do
+  if name == 'roslyn' then
+    -- Its plugin applies the override once the C#/Razor integration is loaded.
+  elseif options == false then
+    servers[name] = nil
+  else
+    servers[name] = vim.tbl_deep_extend('force', servers[name] or {}, options)
+  end
+end
 
 return servers

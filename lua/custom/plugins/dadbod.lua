@@ -1,5 +1,4 @@
-local helpers = require 'misc.helpers'
-if helpers.isLinux() and helpers.hosts.isNas() then
+if not require('custom.config.env').desktop then
   return {}
 end
 

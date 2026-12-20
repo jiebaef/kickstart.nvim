@@ -1,57 +1,31 @@
 return { -- Highlight, edit, and navigate code
   'nvim-treesitter/nvim-treesitter',
-  build = ':TSUpdate',
+  branch = 'master', -- Keep the installer API compatible with the existing lockfile.
+  lazy = false,
+  build = require('custom.config.env').tool_provider == 'mason' and ':TSUpdate' or false,
   opts = {
-    ensure_installed = {
-      'bash',
-      'c',
-      'cpp',
-      'css',
-      'go',
-      'html',
-      'javascript',
-      'jsonc',
-      'lua',
-      'luadoc',
-      'markdown',
-      'python',
-      'rust',
-      'svelte',
-      'tsx',
-      'typescript',
-      'vimdoc',
-      'vim',
-    },
-
-    -- Autoinstall languages that are not installed
-    auto_install = true,
-    highlight = {
-      enable = true,
-      -- Some languages depend on vim's regex highlighting system (such as Ruby) for indent rules.
-      --  If you are experiencing weird indenting issues, add the language to
-      --  the list of additional_vim_regex_highlighting and disabled languages for indent.
-      additional_vim_regex_highlighting = { 'ruby' },
-    },
-    indent = { enable = true, disable = { 'ruby' } },
+    ensure_installed = {},
+    auto_install = false,
+    parser_install_dir = vim.fs.joinpath(vim.fn.stdpath 'data', 'site'),
+    -- Neovim 0.12+ owns highlighting and indentation; avoid legacy module hooks.
+    highlight = { enable = false },
+    indent = { enable = false },
   },
   config = function(_, opts)
-    -- [[ Configure Treesitter ]] See `:help nvim-treesitter`
-
-    ---@diagnostic disable-next-line: missing-fields
+    vim.opt.rtp:prepend(opts.parser_install_dir)
     require('nvim-treesitter.configs').setup(opts)
-
-    -- There are additional nvim-treesitter modules that you can use to interact
-    -- with nvim-treesitter. You should go explore a few and see what interests you:
-    --
-    --    - Incremental selection: Included, see `:help nvim-treesitter-incremental-selection-mod`
-    --    - Show your current context: https://github.com/nvim-treesitter/nvim-treesitter-context
-    --    - Treesitter + textobjects: https://github.com/nvim-treesitter/nvim-treesitter-textobjects
-
-    -- if not require('misc.helpers').isLinux() then
-    --   local ts_install = require 'nvim-treesitter.install'
-    --   ts_install.command_extra_args = {
-    --     install = { '--binary', 'C:\\Users\\Finn\\.cargo\\bin\\tree-sitter.exe' },
-    --   }
-    -- end
+    vim.api.nvim_create_autocmd('FileType', {
+      group = vim.api.nvim_create_augroup('custom-treesitter', { clear = true }),
+      callback = function(event)
+        if vim.bo[event.buf].buftype ~= '' then
+          return
+        end
+        -- Missing or incompatible parsers leave the normal syntax/indent fallback intact.
+        local ok = pcall(vim.treesitter.start, event.buf)
+        if ok and vim.bo[event.buf].filetype ~= 'ruby' and vim.treesitter.indentexpr then
+          vim.bo[event.buf].indentexpr = 'v:lua.vim.treesitter.indentexpr()'
+        end
+      end,
+    })
   end,
 }

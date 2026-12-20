@@ -1,5 +1,5 @@
-local helpers = require 'misc.helpers'
-if helpers.isLinux() and helpers.hosts.isNas() then
+local env = require 'custom.config.env'
+if not env.desktop or not env.clipboard then
   return {}
 end
 

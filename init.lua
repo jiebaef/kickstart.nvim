@@ -1,13 +1,22 @@
 vim.g.mapleader = ' '
 vim.g.maplocalleader = ' '
 
-vim.g.have_nerd_font = true
+if vim.fn.has 'nvim-0.12' == 0 then
+  vim.notify('This configuration requires Neovim 0.12 or newer; using Neovim defaults', vim.log.levels.WARN)
+  return
+end
+
+local env = require 'custom.config.env'
+vim.g.have_nerd_font = env.nerd_font
+require 'custom.config.shell'
 
 vim.opt.number = true
 vim.opt.relativenumber = true
 vim.opt.mouse = 'a'
 vim.opt.showmode = false
-vim.opt.clipboard = 'unnamedplus'
+if env.clipboard then
+  vim.opt.clipboard = 'unnamedplus'
+end
 vim.opt.breakindent = true
 vim.opt.undofile = true
 
@@ -38,8 +47,12 @@ vim.opt.hlsearch = true
 vim.keymap.set('n', '<Esc>', '<cmd>nohlsearch<CR>')
 
 -- Diagnostic keymaps
-vim.keymap.set('n', '[d', vim.diagnostic.goto_prev, { desc = 'Go to previous [D]iagnostic message' })
-vim.keymap.set('n', ']d', vim.diagnostic.goto_next, { desc = 'Go to next [D]iagnostic message' })
+vim.keymap.set('n', '[d', function()
+  vim.diagnostic.jump { count = -1, float = true }
+end, { desc = 'Go to previous [D]iagnostic message' })
+vim.keymap.set('n', ']d', function()
+  vim.diagnostic.jump { count = 1, float = true }
+end, { desc = 'Go to next [D]iagnostic message' })
 vim.keymap.set('n', '<leader>qe', vim.diagnostic.open_float, { desc = 'Show diagnostic [E]rror messages' })
 vim.keymap.set('n', '<leader>qq', vim.diagnostic.setloclist, { desc = 'Open diagnostic [Q]uickfix list' })
 
@@ -76,16 +89,6 @@ else
   vim.keymap.set('n', '<C-Up>', '<C-w><C-k>', { desc = 'Move focus to the upper window' })
 end
 
-if helpers.isWindows() and not helpers.isWSL() then
-  vim.o.shell = vim.fn.executable 'pwsh' == 1 and 'pwsh' or 'powershell'
-  vim.o.shellcmdflag =
-    '-NoLogo -NoProfile -ExecutionPolicy RemoteSigned -Command [Console]::InputEncoding=[Console]::OutputEncoding=[System.Text.Encoding]::UTF8;'
-  -- vim.o.shellredir = '2>&1 | Out-File -Encoding UTF8 %s; exit $LastExitCode'
-  vim.o.shellredir = '-RedirectStandardOutput %s -NoNewWindow -Wait'
-  vim.o.shellpipe = '2>&1 | Out-File -Encoding UTF8 %s; exit $LastExitCode'
-  vim.o.shellquote = ''
-  vim.o.shellxquote = ''
-end
 -- [[ END MY SETTINGS ]]
 
 -- The line beneath this is called `modeline`. See `:help modeline`

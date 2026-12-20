@@ -37,6 +37,8 @@ local function servers_for(os, hostname)
     require = function(name)
       if name == 'misc.helpers' then
         return helpers_for(os, hostname)
+      elseif name == 'custom.config.env' then
+        return { windows = os == 'win32', nixos = hostname == 'nixos' }
       end
       return require(name)
     end,
@@ -65,10 +67,10 @@ test('Windows server additions retain shared servers', function()
   assert(servers.powershell_es and servers.lua_ls and servers.ts_ls)
 end)
 
-test('NAS server selection is applied on Linux', function()
+test('Shared language definitions do not depend on the machine hostname', function()
   local servers = servers_for('linux', 'dockerhost')
   assert(servers.dockerls and servers.docker_compose_language_service)
-  assert(not servers.ts_ls)
+  assert(servers.ts_ls and servers.lua_ls)
 end)
 
 test('Server definitions exclude formatters and the duplicate C# server', function()
@@ -188,8 +190,8 @@ test('SQL completion loads on demand and retains the declared common sources', f
   local filetypes, options
   local specs = load_with('lua/custom/plugins/dadbod.lua', {
     require = function(name)
-      if name == 'misc.helpers' then
-        return helpers_for 'linux'
+      if name == 'custom.config.env' then
+        return { desktop = true }
       elseif name == 'cmp' then
         return { setup = {
           filetype = function(ft, opts)
@@ -239,6 +241,156 @@ test('Linux snippet mappings fall back when no snippet jump is available', funct
   maps['<C-h>'](fallback)
   maps['<C-l>'](fallback)
   assert(fallbacks == 2)
+end)
+
+local function environment(options)
+  options = options or {}
+  return load_with('lua/custom/config/env.lua', {
+    vim = setmetatable({
+      env = options.env or {},
+      g = {},
+      uv = {
+        fs_stat = function(path)
+          if (path == '/etc/NIXOS' and options.nixos) or (path:match 'local.lua$' and options.overrides) then
+            return { type = 'file' }
+          end
+        end,
+      },
+      api = {
+        nvim_list_uis = function()
+          return options.headless and {} or { {} }
+        end,
+      },
+      fn = {
+        has = function(feature)
+          return feature == options.os and 1 or 0
+        end,
+        stdpath = function()
+          return '/config'
+        end,
+        executable = function(name)
+          return (options.executables or {})[name] and 1 or 0
+        end,
+      },
+    }, { __index = vim }),
+    dofile = function()
+      return options.overrides
+    end,
+  })
+end
+
+test('Desktop, headless, SSH, and NixOS defaults select the appropriate tool provider', function()
+  local desktop = environment()
+  assert(desktop.desktop and desktop.mason and desktop.nerd_font)
+  for _, options in ipairs { { headless = true }, { env = { SSH_CONNECTION = 'test' } } } do
+    local server = environment(options)
+    assert(not server.desktop and not server.mason and not server.nerd_font and not server.clipboard)
+  end
+  local nixos = environment { nixos = true }
+  assert(nixos.nixos and nixos.desktop and not nixos.mason)
+end)
+
+test('Explicit profiles and local overrides take precedence over automatic defaults', function()
+  local explicit = environment { headless = true, env = { NVIM_PROFILE = 'desktop', NVIM_TOOL_PROVIDER = 'system' } }
+  assert(explicit.desktop and not explicit.mason)
+  local local_options = environment { overrides = { profile = 'server', tool_provider = 'mason', nerd_font = true } }
+  assert(not local_options.desktop and local_options.mason and local_options.nerd_font)
+end)
+
+test('Clipboard integration requires a usable provider pair and a desktop profile', function()
+  local options = { env = { WAYLAND_DISPLAY = 'wayland-test' }, executables = { ['wl-copy'] = true } }
+  assert(not environment(options).clipboard)
+  options.executables['wl-paste'] = true
+  assert(environment(options).clipboard)
+  options.headless = true
+  assert(not environment(options).clipboard)
+  assert(environment({ os = 'win32', executables = { ['win32yank.exe'] = true } }).clipboard)
+end)
+
+test('Windows shell setup preserves the default without PowerShell and configures redirection when available', function()
+  for _, available in ipairs { false, true } do
+    local shell_options = { shell = 'cmd.exe' }
+    load_with('lua/custom/config/shell.lua', {
+      vim = { o = shell_options, fn = {
+        executable = function(name)
+          return available and name == 'pwsh' and 1 or 0
+        end,
+      } },
+      require = function()
+        return { windows = true }
+      end,
+    })
+    assert(shell_options.shell == (available and 'pwsh' or 'cmd.exe'))
+    if available then
+      assert(shell_options.shellredir == '> %s 2>&1')
+      assert(shell_options.shellpipe == '> %s 2>&1')
+      assert(shell_options.shelltemp == false)
+    end
+  end
+end)
+
+test('Unsupported Neovim versions retain defaults without importing configuration modules', function()
+  local notified = false
+  load_with('init.lua', {
+    vim = {
+      g = {},
+      fn = {
+        has = function()
+          return 0
+        end,
+      },
+      notify = function()
+        notified = true
+      end,
+      log = vim.log,
+    },
+    require = function()
+      error 'Unsupported versions must not load modules'
+    end,
+  })
+  assert(notified)
+end)
+
+test('Roslyn stays disabled when system tools are missing even if a cached Mason binary exists', function()
+  local spec = load_with('lua/custom/plugins/roslyn.lua', {
+    vim = setmetatable(
+      { fn = setmetatable({
+        executable = function(name)
+          return name:find('mason', 1, true) and 1 or 0
+        end,
+      }, { __index = vim.fn }) },
+      { __index = vim }
+    ),
+    require = function()
+      return { mason = false }
+    end,
+  })
+  assert(not spec.cond())
+end)
+
+test('Missing lazy.nvim leaves the core available without starting an installer', function()
+  local notified = false
+  load_with('lua/custom/config/lazy.lua', {
+    vim = {
+      fn = {
+        stdpath = function()
+          return '/missing-data'
+        end,
+        has = function()
+          return 1
+        end,
+      },
+      uv = { fs_stat = function() end },
+      notify = function()
+        notified = true
+      end,
+      log = vim.log,
+    },
+    require = function()
+      error 'No module should be required when lazy.nvim is missing'
+    end,
+  })
+  assert(notified)
 end)
 
 print(string.format('%d passed, %d failed', passed, failed))
