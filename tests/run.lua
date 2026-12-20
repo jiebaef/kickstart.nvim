@@ -37,8 +37,6 @@ local function servers_for(os, hostname)
     require = function(name)
       if name == 'misc.helpers' then
         return helpers_for(os, hostname)
-      elseif name == 'lspconfig.util' then
-        return { root_pattern = function() end }
       end
       return require(name)
     end,
@@ -71,6 +69,82 @@ test('NAS server selection is applied on Linux', function()
   local servers = servers_for('linux', 'dockerhost')
   assert(servers.dockerls and servers.docker_compose_language_service)
   assert(not servers.ts_ls)
+end)
+
+test('Server definitions exclude formatters and the duplicate C# server', function()
+  local servers = servers_for 'linux'
+  assert(not servers.black and not servers.stylua and not servers.shfmt and not servers.csharp_ls)
+  assert(vim.tbl_contains(servers.ts_ls.filetypes, 'javascriptreact'))
+  assert(vim.tbl_contains(servers.ts_ls.filetypes, 'typescriptreact'))
+end)
+
+test('Native LSP setup preserves options and blocks missing commands before root discovery', function()
+  local roots = 0
+  require('custom.config.lsp').setup {
+    config_test_missing = {
+      cmd = { 'config-test-command-that-does-not-exist' },
+      filetypes = { 'config_test' },
+      settings = { example = true },
+      root_dir = function(_, callback)
+        roots = roots + 1
+        callback(vim.fn.getcwd())
+      end,
+    },
+  }
+  local config = vim.lsp.config.config_test_missing
+  assert(config.settings.example)
+  assert(vim.lsp.is_enabled 'config_test_missing')
+  config.root_dir(0, function()
+    error 'Missing executable must not start a client'
+  end)
+  assert(roots == 0)
+  vim.lsp.enable('config_test_missing', false)
+end)
+
+test('Native LSP setup retains asynchronous root callbacks for available commands', function()
+  local expected = vim.fn.getcwd()
+  require('custom.config.lsp').setup {
+    config_test_available = {
+      cmd = { vim.v.progpath },
+      filetypes = { 'config_test' },
+      root_dir = function(_, callback)
+        callback(expected)
+      end,
+    },
+  }
+  local actual
+  vim.lsp.config.config_test_available.root_dir(0, function(root)
+    actual = root
+  end)
+  assert(actual == expected)
+  vim.lsp.enable('config_test_available', false)
+end)
+
+test('Function commands can use project-local Node executables without a global installation', function()
+  local root = vim.fn.getcwd()
+  local executable = vim.fs.joinpath(root, 'node_modules', '.bin', 'typescript-language-server')
+  local module = load_with('lua/custom/config/lsp.lua', {
+    vim = setmetatable({ fn = {
+      executable = function(command)
+        return command == executable and 1 or 0
+      end,
+    } }, { __index = vim }),
+  })
+  module.setup {
+    ts_ls = {
+      cmd = function() end,
+      filetypes = { 'config_test' },
+      root_dir = function(_, callback)
+        callback(root)
+      end,
+    },
+  }
+  local actual
+  vim.lsp.config.ts_ls.root_dir(0, function(path)
+    actual = path
+  end)
+  assert(actual == root)
+  vim.lsp.enable('ts_ls', false)
 end)
 
 print(string.format('%d passed, %d failed', passed, failed))

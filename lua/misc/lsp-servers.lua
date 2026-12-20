@@ -1,14 +1,9 @@
-local util = require 'lspconfig.util'
 local helpers = require 'misc.helpers'
 
 -- shared servers
 local servers = {
-  beautysh = {},
-  black = {},
-  csharp_ls = {},
   cssls = {},
   cssmodules_ls = {},
-  djlint = {},
   docker_compose_language_service = {},
   dockerls = {},
   emmet_language_server = {
@@ -24,8 +19,6 @@ local servers = {
     },
   },
   html = { filetypes = { 'html', 'twig', 'hbs' } },
-  isort = {},
-  -- 'jupytext',
   lua_ls = {
     settings = {
       Lua = {
@@ -35,12 +28,8 @@ local servers = {
       },
     },
   },
-  roslyn = {},
   rust_analyzer = {},
-  shfmt = {},
-  stylua = {},
   svelte = {
-    cmd = { 'svelteserver', '--stdio' },
     settings = {
       typescript = {
         inlayHints = {
@@ -53,22 +42,40 @@ local servers = {
         },
       },
     },
-    filetypes = { 'svelte' },
-    root_dir = util.root_pattern('package.json', '.git'),
   },
   ts_ls = {
-    init_options = {
-      plugins = {
-        {
-          name = '@vue/typescript-plugin',
-          location = '',
-          languages = { 'javascript', 'typescript', 'vue' },
-        },
-      },
-    },
+    before_init = function(_, config)
+      local candidates = {
+        vim.env.NVIM_VUE_TYPESCRIPT_PLUGIN or '',
+        vim.fs.joinpath(config.root_dir or vim.fn.getcwd(), 'node_modules', '@vue', 'typescript-plugin'),
+        vim.fs.joinpath(
+          vim.fn.stdpath 'data',
+          'mason',
+          'packages',
+          'vue-language-server',
+          'node_modules',
+          '@vue',
+          'language-server',
+          'node_modules',
+          '@vue',
+          'typescript-plugin'
+        ),
+      }
+      for _, path in ipairs(candidates) do
+        if vim.fn.isdirectory(path) == 1 then
+          config.init_options = config.init_options or {}
+          config.init_options.plugins = {
+            { name = '@vue/typescript-plugin', location = path, languages = { 'javascript', 'typescript', 'vue' } },
+          }
+          break
+        end
+      end
+    end,
     filetypes = {
       'javascript',
+      'javascriptreact',
       'typescript',
+      'typescriptreact',
       'vue',
     },
   },
@@ -81,26 +88,18 @@ if helpers.isLinux() then
     servers = {
       docker_compose_language_service = {},
       dockerls = {},
-      shfmt = {},
+      lua_ls = servers.lua_ls,
     }
   elseif helpers.hosts.isNixos() then
     extensions = {
       nil_ls = {},
     }
-
-    -- TODO: find out where vue typescript is installed
-    -- servers.ts_ls.init_options.plugins[1].location = '/usr/local/lib/node_modules/@vue/typescript-plugin'
-  elseif helpers.hosts.isFramework() then
-    -- extensions = {}
-    servers.ts_ls.init_options.plugins[1].location = '/usr/local/lib/node_modules/@vue/typescript-plugin'
   end
 else
   if helpers.hosts.isWindowsMain() then
     extensions = {
       powershell_es = {},
     }
-
-    servers.ts_ls.init_options.plugins[1].location = 'P:/Scoop/apps/nvm/current/nodejs/v22.1.0/node_modules/@vue/typescript-plugin'
   end
 end
 

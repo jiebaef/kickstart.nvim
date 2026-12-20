@@ -1,8 +1,8 @@
 return { -- LSP Configuration & Plugins
   'neovim/nvim-lspconfig',
   dependencies = {
-    'williamboman/mason.nvim',
-    'williamboman/mason-lspconfig.nvim',
+    'mason-org/mason.nvim',
+    'mason-org/mason-lspconfig.nvim',
     'WhoIsSethDaniel/mason-tool-installer.nvim',
 
     { 'j-hui/fidget.nvim', opts = {} },
@@ -28,7 +28,7 @@ return { -- LSP Configuration & Plugins
 
         map('<leader>ds', require('telescope.builtin').lsp_document_symbols, '[D]ocument [S]ymbols')
 
-        map('<leader>ws', require('telescope.builtin').lsp_dynamic_workspace_symbols, '[W]orkspace [S]ymbols')
+        map('<leader>sS', require('telescope.builtin').lsp_dynamic_workspace_symbols, 'Search workspace [S]ymbols')
 
         map('<leader>rn', vim.lsp.buf.rename, '[R]e[n]ame')
 
@@ -39,15 +39,31 @@ return { -- LSP Configuration & Plugins
         map('gD', vim.lsp.buf.declaration, '[G]oto [D]eclaration')
 
         local client = vim.lsp.get_client_by_id(event.data.client_id)
-        if client and client.server_capabilities.documentHighlightProvider then
+        if client and client:supports_method 'textDocument/documentHighlight' then
+          local highlight_group = vim.api.nvim_create_augroup('custom-lsp-highlight-' .. event.buf, { clear = true })
           vim.api.nvim_create_autocmd({ 'CursorHold', 'CursorHoldI' }, {
+            group = highlight_group,
             buffer = event.buf,
             callback = vim.lsp.buf.document_highlight,
           })
 
           vim.api.nvim_create_autocmd({ 'CursorMoved', 'CursorMovedI' }, {
+            group = highlight_group,
             buffer = event.buf,
             callback = vim.lsp.buf.clear_references,
+          })
+          vim.api.nvim_create_autocmd('LspDetach', {
+            group = highlight_group,
+            buffer = event.buf,
+            callback = function(detach)
+              local remaining = vim.tbl_filter(function(attached)
+                return attached.id ~= detach.data.client_id and attached:supports_method 'textDocument/documentHighlight'
+              end, vim.lsp.get_clients { bufnr = detach.buf })
+              if #remaining == 0 then
+                vim.lsp.buf.clear_references()
+                vim.api.nvim_clear_autocmds { group = highlight_group }
+              end
+            end,
           })
         end
       end,
@@ -55,6 +71,7 @@ return { -- LSP Configuration & Plugins
 
     local capabilities = vim.lsp.protocol.make_client_capabilities()
     capabilities = vim.tbl_deep_extend('force', capabilities, require('cmp_nvim_lsp').default_capabilities())
+    vim.lsp.config('*', { capabilities = capabilities })
 
     local servers = require 'misc.lsp-servers'
 
@@ -66,20 +83,11 @@ return { -- LSP Configuration & Plugins
     }
 
     local ensure_installed = vim.tbl_keys(servers or {})
-    vim.list_extend(ensure_installed, {
-      'tree-sitter-cli',
-    })
-    require('mason-tool-installer').setup { ensure_installed = ensure_installed }
+    vim.list_extend(ensure_installed, require 'misc.tools')
+    require('mason-tool-installer').setup { ensure_installed = ensure_installed, run_on_start = false }
 
-    require('mason-lspconfig').setup {
-      handlers = {
-        function(server_name)
-          local server = servers[server_name] or {}
-          server.capabilities = vim.tbl_deep_extend('force', {}, capabilities, server.capabilities or {})
-          require('lspconfig')[server_name].setup(server)
-        end,
-      },
-      automatic_installation = true,
-    }
+    -- mason-lspconfig supplies installer name mappings; native configuration owns enabling.
+    -- Calling its setup would also refresh the registry during ordinary startup.
+    require('custom.config.lsp').setup(servers)
   end,
 }
