@@ -75,7 +75,7 @@ return { -- LSP Configuration & Plugins
                 return attached.id ~= detach.data.client_id and attached:supports_method 'textDocument/documentHighlight'
               end, vim.lsp.get_clients { bufnr = detach.buf })
               if #remaining == 0 then
-                vim.lsp.buf.clear_references()
+                vim.api.nvim_buf_call(detach.buf, vim.lsp.buf.clear_references)
                 vim.api.nvim_clear_autocmds { group = highlight_group }
               end
             end,
@@ -97,6 +97,10 @@ return { -- LSP Configuration & Plugins
           'github:Crashdummyy/mason-registry',
         },
       }
+      if servers.powershell_es then
+        -- Native enabling does not apply the bridge's Mason-specific bundle path.
+        servers.powershell_es = vim.tbl_deep_extend('force', require 'mason-lspconfig.lsp.powershell_es', servers.powershell_es)
+      end
       local ensure_installed = vim.tbl_keys(servers)
       vim.list_extend(ensure_installed, require 'misc.tools')
       require('mason-tool-installer').setup { ensure_installed = ensure_installed, run_on_start = false }

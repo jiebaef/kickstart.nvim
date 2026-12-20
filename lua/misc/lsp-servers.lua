@@ -85,7 +85,7 @@ if env.nixos then
   servers.nil_ls = {}
 end
 if env.windows then
-  servers.powershell_es = {}
+  servers.powershell_es = { shell = vim.fn.executable 'pwsh' == 1 and 'pwsh' or 'powershell' }
 end
 
 for name, options in pairs(env.servers or {}) do

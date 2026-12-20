@@ -15,9 +15,15 @@ function M.setup(servers)
     local config = vim.lsp.config[name]
     local root_dir = config.root_dir
     local command = type(config.cmd) == 'table' and config.cmd[1] or function_commands[name]
+    if name == 'powershell_es' then
+      command = type(config.cmd) == 'table' and config.cmd[1] or config.shell or command
+    end
 
     vim.lsp.config(name, {
       root_dir = function(bufnr, on_dir)
+        if name == 'powershell_es' and config.bundle_path and vim.fn.isdirectory(config.bundle_path) ~= 1 then
+          return
+        end
         -- Avoid invoking expensive root discovery (for example cargo) for missing tools.
         if type(config.cmd) == 'table' and (not command or vim.fn.executable(command) ~= 1) then
           return

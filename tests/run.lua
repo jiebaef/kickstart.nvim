@@ -149,6 +149,25 @@ test('Function commands can use project-local Node executables without a global 
   vim.lsp.enable('ts_ls', false)
 end)
 
+test('PowerShell discovery respects the configured shell instead of requiring pwsh', function()
+  require('custom.config.lsp').setup {
+    powershell_es = {
+      cmd = function() end,
+      shell = vim.v.progpath,
+      filetypes = { 'config_test' },
+      root_dir = function(_, callback)
+        callback(vim.fn.getcwd())
+      end,
+    },
+  }
+  local started = false
+  vim.lsp.config.powershell_es.root_dir(0, function()
+    started = true
+  end)
+  assert(started)
+  vim.lsp.enable('powershell_es', false)
+end)
+
 test('Telescope filters directories on either platform without hiding similarly named files', function()
   local options
   local spec = load_with('lua/custom/plugins/telescope.lua', {
@@ -352,15 +371,13 @@ test('Unsupported Neovim versions retain defaults without importing configuratio
 end)
 
 test('Roslyn stays disabled when system tools are missing even if a cached Mason binary exists', function()
+  local functions = setmetatable({
+    executable = function(name)
+      return name:find('mason', 1, true) and 1 or 0
+    end,
+  }, { __index = vim.fn })
   local spec = load_with('lua/custom/plugins/roslyn.lua', {
-    vim = setmetatable(
-      { fn = setmetatable({
-        executable = function(name)
-          return name:find('mason', 1, true) and 1 or 0
-        end,
-      }, { __index = vim.fn }) },
-      { __index = vim }
-    ),
+    vim = setmetatable({ fn = functions }, { __index = vim }),
     require = function()
       return { mason = false }
     end,
@@ -391,6 +408,77 @@ test('Missing lazy.nvim leaves the core available without starting an installer'
     end,
   })
   assert(notified)
+end)
+
+test('Reloading custom autocommands does not duplicate handlers', function()
+  dofile 'lua/custom/config/autocommands.lua'
+  dofile 'lua/custom/config/autocommands.lua'
+  assert(#vim.api.nvim_get_autocmds { group = 'kickstart-highlight-yank' } == 1)
+  assert(#vim.api.nvim_get_autocmds { group = 'custom-netrw' } == 1)
+  assert(#vim.api.nvim_get_autocmds { group = 'custom-fugitive-statusline' } == 2)
+end)
+
+test('LSP highlights avoid duplicate callbacks and survive until the last supporting client detaches', function()
+  local clients = {
+    {
+      id = 1,
+      supports_method = function()
+        return true
+      end,
+    },
+    {
+      id = 2,
+      supports_method = function()
+        return true
+      end,
+    },
+  }
+  local lsp = setmetatable({
+    get_client_by_id = function(id)
+      return clients[id]
+    end,
+    get_clients = function()
+      return clients
+    end,
+  }, { __index = vim.lsp })
+  local spec = load_with('lua/custom/plugins/nvim-lspconfig.lua', {
+    vim = setmetatable({ lsp = lsp }, { __index = vim }),
+    require = function(name)
+      if name == 'custom.config.env' then
+        return { mason = false }
+      elseif name == 'cmp_nvim_lsp' then
+        return {
+          default_capabilities = function()
+            return {}
+          end,
+        }
+      elseif name == 'misc.lsp-servers' then
+        return {}
+      elseif name == 'custom.config.lsp' then
+        return { setup = function() end }
+      elseif name == 'telescope.builtin' then
+        return setmetatable({}, {
+          __index = function()
+            return function() end
+          end,
+        })
+      end
+      error('Unexpected module: ' .. name)
+    end,
+  })
+  spec.config()
+  local buffer = vim.api.nvim_get_current_buf()
+  local group = 'custom-lsp-highlight-' .. buffer
+  for _, id in ipairs { 1, 2 } do
+    vim.api.nvim_exec_autocmds('LspAttach', { buffer = buffer, data = { client_id = id } })
+    assert(#vim.api.nvim_get_autocmds { group = group } == 5)
+  end
+  vim.api.nvim_exec_autocmds('LspDetach', { buffer = buffer, data = { client_id = 1 } })
+  assert(#vim.api.nvim_get_autocmds { group = group } == 5)
+  clients = { clients[2] }
+  vim.api.nvim_exec_autocmds('LspDetach', { buffer = buffer, data = { client_id = 2 } })
+  assert(#vim.api.nvim_get_autocmds { group = group } == 0)
+  vim.api.nvim_clear_autocmds { group = 'kickstart-lsp-attach' }
 end)
 
 print(string.format('%d passed, %d failed', passed, failed))

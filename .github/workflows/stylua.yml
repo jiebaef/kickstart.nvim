@@ -1,21 +1,37 @@
-# Check Lua Formatting
-name: Check Lua Formatting
-on: pull_request_target
+name: Configuration checks
+on: [push, pull_request]
+
+permissions:
+  contents: read
 
 jobs:
   stylua-check:
-    if: github.repository == 'nvim-lua/kickstart.nvim'
-    name: Stylua Check
+    name: Lua formatting
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout Code
-        uses: actions/checkout@v2
-        with:
-          ref: ${{ github.event.pull_request.head.sha }}
-      - name: Stylua Check
-        uses: JohnnyMorganz/stylua-action@v3
+      - uses: actions/checkout@v4
+      - uses: JohnnyMorganz/stylua-action@v5
         with:
           token: ${{ secrets.GITHUB_TOKEN }}
-          version: latest
+          version: v2.7.0
           args: --check .
 
+  regression:
+    name: Regression tests (${{ matrix.os }}, ${{ matrix.version }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        version: [v0.12.0, stable]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: rhysd/action-setup-vim@v1
+        with:
+          neovim: true
+          version: ${{ matrix.version }}
+      - name: Run offline regression checks
+        shell: bash
+        env:
+          NVIM_LOG_FILE: ${{ runner.os == 'Windows' && 'NUL' || '/dev/null' }}
+        run: nvim --headless -u NONE -i NONE -n -l tests/run.lua
