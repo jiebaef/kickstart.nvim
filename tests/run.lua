@@ -368,6 +368,65 @@ test('JSON and YAML function commands do not start when their executable is miss
   end
 end)
 
+test('The NAS plugin specification has one optional configuration plugin and no desktop dependencies', function()
+  local specs = dofile 'lua/custom/profiles/nas.lua'
+  assert(#specs == 1 and specs[1][1] == 'neovim/nvim-lspconfig')
+  assert(specs[1].dependencies == nil)
+  assert(vim.tbl_contains(specs[1].ft, 'sh'))
+  assert(vim.tbl_contains(specs[1].ft, 'yaml.docker-compose'))
+  assert(not vim.tbl_contains(specs[1].ft, 'env'))
+end)
+
+test('NAS and desktop plugin imports use separate lockfiles', function()
+  for _, nas in ipairs { false, true } do
+    local spec, options
+    load_with('lua/custom/config/lazy.lua', {
+      vim = {
+        fn = {
+          stdpath = function()
+            return '/config'
+          end,
+          has = function()
+            return 1
+          end,
+        },
+        uv = {
+          fs_stat = function()
+            return {}
+          end,
+        },
+        opt = { rtp = { prepend = function() end } },
+        g = { have_nerd_font = true },
+      },
+      require = function(name)
+        if name == 'custom.config.env' then
+          return { nas = nas }
+        elseif name == 'lazy' then
+          return {
+            setup = function(selected, opts)
+              spec, options = selected, opts
+            end,
+          }
+        end
+        error('Unexpected module: ' .. name)
+      end,
+    })
+    assert(spec[1].import == (nas and 'custom.profiles.nas' or 'custom.plugins'))
+    assert(options.lockfile == '/config/' .. (nas and 'lazy-lock-nas.json' or 'lazy-lock.json'))
+    assert(options.install.missing == false and options.checker.enabled == false)
+  end
+end)
+
+test('The NAS lockfile reuses the existing locked revisions', function()
+  local function read_lock(path)
+    return vim.json.decode(table.concat(vim.fn.readfile(path), '\n'))
+  end
+  local nas, shared = read_lock 'lazy-lock-nas.json', read_lock 'lazy-lock.json'
+  assert(vim.tbl_count(nas) == 2)
+  assert(vim.deep_equal(nas['lazy.nvim'], shared['lazy.nvim']))
+  assert(vim.deep_equal(nas['nvim-lspconfig'], shared['nvim-lspconfig']))
+end)
+
 test('Clipboard integration requires a usable provider pair and a desktop profile', function()
   local options = { env = { WAYLAND_DISPLAY = 'wayland-test' }, executables = { ['wl-copy'] = true } }
   assert(not environment(options).clipboard)
@@ -575,6 +634,63 @@ test('Floating shell and project builds use independent jobs and handle missing 
   assert(#jobs == 2, 'The running shell should be reused')
   vim.cmd.Floaterminal()
   vim.cmd.NixBuild()
+end)
+
+test('NAS filetypes distinguish dotenv, Compose variants, and ordinary configuration files', function()
+  dofile 'lua/custom/config/nas.lua'
+  local expected = {
+    ['.env'] = 'env',
+    ['.env.production'] = 'env',
+    ['compose.yml'] = 'yaml.docker-compose',
+    ['compose.yaml'] = 'yaml.docker-compose',
+    ['docker-compose.yml'] = 'yaml.docker-compose',
+    ['docker-compose.yaml'] = 'yaml.docker-compose',
+    ['compose.prod.yaml'] = 'yaml.docker-compose',
+    ['docker-compose.override.yml'] = 'yaml.docker-compose',
+    ['settings.yaml'] = 'yaml',
+    ['settings.json'] = 'json',
+    ['settings.xml'] = 'xml',
+    ['script.sh'] = 'sh',
+  }
+  for file, filetype in pairs(expected) do
+    assert(vim.filetype.match { filename = vim.fs.joinpath(vim.fn.getcwd(), file) } == filetype, file)
+  end
+  local nas = servers_for('linux', 'dockerhost', 'nas')
+  assert(not nas.bashls.filetypes or not vim.tbl_contains(nas.bashls.filetypes, 'env'))
+  vim.api.nvim_clear_autocmds { group = 'custom-nas-lsp-attach' }
+end)
+
+test('NAS LSP attachment uses native navigation and manual completion without external modules', function()
+  local enabled
+  local client = {
+    id = 1001,
+    supports_method = function()
+      return true
+    end,
+  }
+  local lsp = setmetatable({
+    get_client_by_id = function()
+      return client
+    end,
+    completion = {
+      enable = function(on, id, buf, opts)
+        enabled = { on = on, id = id, buf = buf, opts = opts }
+      end,
+    },
+  }, { __index = vim.lsp })
+  load_with('lua/custom/config/nas.lua', {
+    vim = setmetatable({ lsp = lsp }, { __index = vim }),
+    require = function(name)
+      error('NAS core must not import plugins: ' .. name)
+    end,
+  })
+  local buffer = vim.api.nvim_get_current_buf()
+  vim.api.nvim_exec_autocmds('LspAttach', { buffer = buffer, data = { client_id = client.id } })
+  assert(vim.fn.maparg('gd', 'n', false, true).callback == vim.lsp.buf.definition)
+  assert(vim.fn.maparg('gr', 'n', false, true).callback == vim.lsp.buf.references)
+  assert(enabled.on and enabled.id == client.id and enabled.buf == buffer)
+  assert(enabled.opts.autotrigger == false)
+  vim.api.nvim_clear_autocmds { group = 'custom-nas-lsp-attach' }
 end)
 
 print(string.format('%d passed, %d failed', passed, failed))

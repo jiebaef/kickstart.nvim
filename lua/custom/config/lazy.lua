@@ -9,9 +9,11 @@ if not vim.uv.fs_stat(lazypath) then
 end
 vim.opt.rtp:prepend(lazypath)
 
+local env = require 'custom.config.env'
 require('lazy').setup({
-  { import = 'custom.plugins' },
+  { import = env.nas and 'custom.profiles.nas' or 'custom.plugins' },
 }, {
+  lockfile = vim.fn.stdpath 'config' .. (env.nas and '/lazy-lock-nas.json' or '/lazy-lock.json'),
   install = { missing = false },
   checker = { enabled = false },
   local_spec = false,

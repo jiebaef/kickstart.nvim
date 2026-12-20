@@ -13,7 +13,7 @@ require 'custom.config.shell'
 vim.opt.number = true
 vim.opt.relativenumber = true
 vim.opt.mouse = 'a'
-vim.opt.showmode = false
+vim.opt.showmode = env.nas
 if env.clipboard then
   vim.opt.clipboard = 'unnamedplus'
 end
@@ -58,6 +58,10 @@ vim.keymap.set('n', '<leader>qq', vim.diagnostic.setloclist, { desc = 'Open diag
 
 require 'custom.config.autocommands'
 
+if env.nas then
+  require 'custom.config.nas'
+end
+
 require 'custom.config.lazy'
 
 -- [[ MY SETTINGS ]]
@@ -73,8 +77,10 @@ vim.g.netrw_list_hide = table.concat(helpers.ignored_netrw_list, ',')
 vim.keymap.set('n', '<leader>w', '<cmd>up<CR>', { desc = 'Updates (saves) file', noremap = true })
 vim.keymap.set('n', '<leader>e', '<cmd>Ex<CR>', { desc = 'Opens NETRW', noremap = true })
 vim.keymap.set('n', '<leader><leader>x', '<cmd>source<CR>', { desc = 'Sources the current file', noremap = true })
-vim.keymap.set('n', '<leader><leader>Gg', '<cmd>Git<CR>', { desc = 'Opens Git (vim-fugitive)', noremap = true })
-vim.keymap.set('n', '<leader><leader>Gd', '<cmd>Gdiffsplit<CR>', { desc = 'Opens Git diff split of current window', noremap = true })
+if not env.nas then
+  vim.keymap.set('n', '<leader><leader>Gg', '<cmd>Git<CR>', { desc = 'Opens Git (vim-fugitive)', noremap = true })
+  vim.keymap.set('n', '<leader><leader>Gd', '<cmd>Gdiffsplit<CR>', { desc = 'Opens Git diff split of current window', noremap = true })
+end
 vim.keymap.set('n', '<leader>qa', vim.lsp.buf.code_action, { desc = 'Opens code action window to e.g. add missing imports', noremap = true, silent = true })
 
 if helpers.isLinux() then

@@ -9,6 +9,7 @@ Older versions keep Neovim defaults instead of loading incompatible plugins.
 - `init.lua`: options and global mappings.
 - `lua/custom/config/`: environment selection, shell, autocommands, plugin loading, and LSP startup.
 - `lua/custom/plugins/`: plugin specifications.
+- `lua/custom/profiles/nas.lua`: the minimal NAS plugin specification.
 - `lua/misc/lsp-servers.lua`: shared LSP options and optional machine overrides.
 - `lua/misc/tools.lua`: optional Mason provisioning list, separate from LSP definitions.
 - `after/ftplugin/`: filetype-specific indentation.
@@ -18,8 +19,9 @@ Older versions keep Neovim defaults instead of loading incompatible plugins.
 ## Profiles and local settings
 
 The default is `nas` on the `dockerhost` machine, `desktop` for other local interactive
-sessions, and `server` for other SSH or headless sessions. Desktop and server profiles retain language support, search, completion, Git tools,
-and normal editing. Database and image-pasting integrations are desktop extras.
+sessions, and `server` for other SSH or headless sessions. Desktop and server profiles
+retain language support, search, completion, Git tools, and normal editing. Database
+and image-pasting integrations are desktop extras.
 Obsidian, Slime, and the notebook integrations remain disabled.
 
 Set `NVIM_PROFILE=desktop`, `NVIM_PROFILE=server`, or `NVIM_PROFILE=nas` to override detection. Set
@@ -29,9 +31,40 @@ For WSL, install Linux tools inside WSL and optionally expose `win32yank.exe` fo
 clipboard integration. Native Windows prefers `pwsh`, then `powershell`, and otherwise
 retains Neovim's default shell. The shell is configured before plugin loading.
 
-The NAS profile always uses system tools. Its optional LSP configurations are limited
-to Bash, Docker Compose, JSON, YAML, and XML. Missing executables are skipped; broad
-Bash background analysis and automatic schema catalog downloads are disabled.
+### NAS (`dockerhost`)
+
+The NAS profile is selected automatically on hostname `dockerhost`, including local
+console sessions. Use `NVIM_PROFILE=nas` on a differently named machine, or set
+`profile = 'nas'` in `local.lua`. Explicit desktop/server selections still override
+hostname detection. The other Linux and NixOS profiles retain their existing plugin sets.
+
+The NAS imports **only `nvim-lspconfig`**, loaded when a supported file is opened.
+It uses native syntax highlighting, netrw, native LSP navigation, and manual
+`<C-x><C-o>` completion (`<C-y>` accepts an item). No Mason, nvim-cmp, LuaSnip,
+Telescope, Treesitter, Git UI, custom theme/statusline, or formatting-on-save plugins
+are loaded. Ordinary saves do not reformat the file. The built-in floating shell
+remains available on demand.
+
+Language servers are optional system executables; nothing is installed automatically:
+
+| Files | Executable | Behavior |
+| --- | --- | --- |
+| Bash / shell | `bash-language-server` | Current-file support; background workspace analysis disabled |
+| `.env`, `.env.*` | None | Native `env` syntax; no Bash language server |
+| `compose.yml`, `docker-compose.yaml`, and override variants | `docker-compose-langserver` | Compose support without a second YAML client |
+| JSON / JSONC | `vscode-json-language-server` | No automatic schema downloads |
+| Other YAML | `yaml-language-server` | No schema/CRD catalog downloads |
+| XML / XSD / XSL | `lemminx` | No external resource downloads |
+
+Only installed executables start, and only for the corresponding filetype. Leaving
+JSON/YAML/XML servers absent keeps occasional editing lightweight with normal syntax
+highlighting. To disable one even when installed, use `servers = { lemminx = false }`
+in `local.lua`. NAS always uses the system provider and does not initialize Mason.
+
+NAS plugin revisions live in `lazy-lock-nas.json`; desktop/server revisions remain
+in `lazy-lock.json`. The NAS lockfile starts with the same existing locked revisions.
+
+### Machine-local overrides
 
 An optional, Git-ignored `local.lua` in the configuration directory can return overrides:
 
@@ -56,7 +89,8 @@ support is required. This is opt-in because OSC52 reads can block on unsupported
 
 **Ordinary startup does not clone plugins, install tools, or install parsers.**
 Missing lazy.nvim leaves the core settings usable and reports the setup step.
-Existing plugin versions are recorded in the tracked `lazy-lock.json`.
+Existing plugin versions are recorded in the tracked `lazy-lock.json` (or
+`lazy-lock-nas.json` for the NAS profile).
 
 Install Git and a supported Neovim using your platform's package manager. Clone
 this repository into `stdpath('config')` (`~/.config/nvim` on Linux/WSL,
@@ -132,7 +166,7 @@ stylua --check .
 ```
 
 On Windows, set `NVIM_LOG_FILE` to `NUL` before running the same Neovim command.
-The regression suite exercises platform selection, server startup guards, search
-patterns, completion sources, and provider fallbacks without loading plugins.
+The regression suite exercises platform and NAS selection, filetypes, server startup
+guards, search patterns, completion sources, and provider fallbacks without loading plugins.
 Actual language-server interoperability and clipboard behavior still require the
 relevant executables and a representative native environment.

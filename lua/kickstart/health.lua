@@ -20,12 +20,18 @@ return {
     vim.health.info('Profile: ' .. env.profile .. '; tool provider: ' .. env.tool_provider)
     vim.health.info('NixOS: ' .. tostring(env.nixos) .. '; clipboard enabled: ' .. tostring(env.clipboard))
     vim.health.info 'Only install optional tools for workflows you use; provisioning is explicit.'
-    for _, name in ipairs { 'git', 'rg', 'make', 'cc', 'unzip' } do
+    local tools = env.nas and { 'bash-language-server', 'docker-compose-langserver', 'vscode-json-language-server', 'yaml-language-server', 'lemminx' }
+      or { 'git', 'rg', 'make', 'cc', 'unzip' }
+    for _, name in ipairs(tools) do
       executable(name)
     end
     if not vim.uv.fs_stat(vim.fs.joinpath(vim.fn.stdpath 'data', 'lazy', 'lazy.nvim')) then
       vim.health.warn 'lazy.nvim is missing; see README.md for bootstrap instructions'
     end
-    vim.health.info 'Use :ConformInfo and :checkhealth vim.lsp to inspect formatting and enabled servers.'
+    if env.nas then
+      vim.health.info 'NAS: native completion with <C-x><C-o>, no automatic formatting. Use :checkhealth vim.lsp.'
+    else
+      vim.health.info 'Use :ConformInfo and :checkhealth vim.lsp to inspect formatting and enabled servers.'
+    end
   end,
 }
