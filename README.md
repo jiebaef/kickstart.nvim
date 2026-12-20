@@ -114,6 +114,8 @@ Moving to Treesitter's rewritten main branch is a separate dependency migration.
 - Lua formats with StyLua on save. Other languages use LSP formatting when available;
   C/C++ do not use that fallback. Save formatting has a 500 ms timeout.
 - `<leader><leader>t`: toggle the floating terminal; `<Esc><Esc>` exits terminal mode.
+- `:NixBuild`: run the current directory's `scripts/build.sh` in a separate build terminal.
+  The script must be executable or Bash must be available; the general shell is never reused.
 - `:checkhealth kickstart`: inspect the selected environment and dependencies.
 
 ## Validation

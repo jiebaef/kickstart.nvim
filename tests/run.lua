@@ -481,6 +481,50 @@ test('LSP highlights avoid duplicate callbacks and survive until the last suppor
   vim.api.nvim_clear_autocmds { group = 'kickstart-lsp-attach' }
 end)
 
+test('Floating shell and project builds use independent jobs and handle missing scripts', function()
+  local jobs, warnings = {}, 0
+  local script_exists = false
+  load_with('plugin/floating_terminal.lua', {
+    vim = setmetatable({
+      notify = function()
+        warnings = warnings + 1
+      end,
+      fn = setmetatable({
+        jobstart = function(command)
+          jobs[#jobs + 1] = command
+          return #jobs
+        end,
+        jobwait = function()
+          return { -1 }
+        end,
+        filereadable = function()
+          return script_exists and 1 or 0
+        end,
+        executable = function(name)
+          return name == 'bash' and 1 or 0
+        end,
+      }, { __index = vim.fn }),
+    }, { __index = vim }),
+  })
+  vim.cmd.Floaterminal()
+  local shell_window = vim.api.nvim_get_current_win()
+  assert(#jobs == 1 and jobs[1][1] == vim.o.shell)
+  vim.cmd.NixBuild()
+  assert(#jobs == 1 and warnings == 1)
+  script_exists = true
+  vim.cmd.NixBuild()
+  local build_window = vim.api.nvim_get_current_win()
+  assert(build_window ~= shell_window and #jobs == 2)
+  assert(jobs[2][1] == 'bash' and jobs[2][2] == vim.fs.joinpath(vim.fn.getcwd(), 'scripts', 'build.sh'))
+  vim.api.nvim_exec_autocmds('VimResized', {})
+  assert(vim.api.nvim_win_get_config(build_window).height > 0)
+  vim.cmd.Floaterminal()
+  vim.cmd.Floaterminal()
+  assert(#jobs == 2, 'The running shell should be reused')
+  vim.cmd.Floaterminal()
+  vim.cmd.NixBuild()
+end)
+
 print(string.format('%d passed, %d failed', passed, failed))
 if failed > 0 then
   vim.cmd 'cquit 1'
