@@ -19,7 +19,7 @@ return { -- Autocompletion
         -- Build Step is needed for regex support in snippets.
         -- This step is not supported in many windows environments.
         -- Remove the below condition to re-enable on windows.
-        if vim.fn.has 'win32' == 1 or vim.fn.executable 'make' == 0 then
+        if vim.fn.has 'win32' == 1 or vim.fn.executable 'make' == 0 or vim.fn.executable(vim.env.CC or 'cc') == 0 then
           return
         end
         return 'make install_jsregexp'
@@ -69,11 +69,5 @@ return { -- Autocompletion
         { name = 'path' },
       },
     }
-    cmp.setup.filetype({ 'sql' }, {
-      sources = {
-        { name = 'vim-dadbod-completion' },
-        { name = 'buffer' },
-      },
-    })
   end,
 }

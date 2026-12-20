@@ -1,22 +1,11 @@
-local isWindows = require('misc.helpers').isWindows
-
 local file_ignore_patterns = {
-  'node_modules',
-  'node%_modules',
-  '.git',
-  '!.env*',
-  '!*/.env*',
-  'target/debug',
+  '^node_modules[/\\]',
+  '[/\\]node_modules[/\\]',
+  '^%.git[/\\]',
+  '[/\\]%.git[/\\]',
+  '^target[/\\]debug[/\\]',
+  '[/\\]target[/\\]debug[/\\]',
 }
-
-if isWindows() then
-  for _, v in ipairs(vim.deepcopy(file_ignore_patterns)) do
-    if v:find '/' then
-      table.insert(file_ignore_patterns, (v:gsub('/', '\\')))
-    end
-  end
-  -- print(vim.inspect(file_ignore_patterns))
-end
 
 return { -- Fuzzy Finder (files, lsp, etc)
   'nvim-telescope/telescope.nvim',
@@ -34,7 +23,7 @@ return { -- Fuzzy Finder (files, lsp, etc)
       -- `cond` is a condition used to determine whether this plugin should be
       -- installed and loaded.
       cond = function()
-        return vim.fn.executable 'make' == 1
+        return vim.fn.executable 'make' == 1 and vim.fn.executable(vim.env.CC or 'cc') == 1
       end,
     },
     { 'nvim-telescope/telescope-ui-select.nvim' },

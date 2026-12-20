@@ -8,14 +8,18 @@ M.linux = function(luasnip, cmp)
     ['<C-f>'] = cmp.mapping.scroll_docs(4),
     ['<C-y>'] = cmp.mapping.confirm { select = true },
     ['<C-Space>'] = cmp.mapping.complete {},
-    ['<C-l>'] = cmp.mapping(function()
+    ['<C-l>'] = cmp.mapping(function(fallback)
       if luasnip.expand_or_locally_jumpable() then
         luasnip.expand_or_jump()
+      else
+        fallback()
       end
     end, { 'i', 's' }),
-    ['<C-h>'] = cmp.mapping(function()
+    ['<C-h>'] = cmp.mapping(function(fallback)
       if luasnip.locally_jumpable(-1) then
         luasnip.jump(-1)
+      else
+        fallback()
       end
     end, { 'i', 's' }),
   }

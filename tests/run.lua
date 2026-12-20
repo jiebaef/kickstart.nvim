@@ -147,6 +147,100 @@ test('Function commands can use project-local Node executables without a global 
   vim.lsp.enable('ts_ls', false)
 end)
 
+test('Telescope filters directories on either platform without hiding similarly named files', function()
+  local options
+  local spec = load_with('lua/custom/plugins/telescope.lua', {
+    vim = setmetatable({ keymap = { set = function() end } }, { __index = vim }),
+    require = function(name)
+      if name == 'telescope' then
+        return {
+          setup = function(opts)
+            options = opts
+          end,
+          load_extension = function() end,
+        }
+      elseif name == 'telescope.themes' then
+        return { get_dropdown = function() end }
+      elseif name == 'telescope.builtin' then
+        return {}
+      end
+      return require(name)
+    end,
+  })
+  spec.config()
+  local function ignored(path)
+    for _, pattern in ipairs(options.defaults.file_ignore_patterns) do
+      if path:find(pattern) then
+        return true
+      end
+    end
+    return false
+  end
+  for _, path in ipairs { '.git/config', 'src/.git/config', 'node_modules/a.js', 'src\\node_modules\\a.js', 'target/debug/app', 'C:\\work\\target\\debug\\app' } do
+    assert(ignored(path), path .. ' should be ignored')
+  end
+  for _, path in ipairs { 'legit/file.lua', '.gitignore', '.github/workflow.yml', '.env', '.env.local', 'src/node_modules_notes.md', 'target/debugging.md' } do
+    assert(not ignored(path), path .. ' should remain visible')
+  end
+end)
+
+test('SQL completion loads on demand and retains the declared common sources', function()
+  local filetypes, options
+  local specs = load_with('lua/custom/plugins/dadbod.lua', {
+    require = function(name)
+      if name == 'misc.helpers' then
+        return helpers_for 'linux'
+      elseif name == 'cmp' then
+        return { setup = {
+          filetype = function(ft, opts)
+            filetypes, options = ft, opts
+          end,
+        } }
+      end
+      return require(name)
+    end,
+  })
+  local completion = specs[2]
+  assert(completion.ft and completion.dependencies)
+  assert(specs[1].cmd and specs[3].cmd)
+  completion.config()
+  assert(vim.deep_equal(filetypes, { 'sql', 'mysql', 'plsql' }))
+  local sources = vim.tbl_map(function(source)
+    return source.name
+  end, options.sources)
+  assert(vim.deep_equal(sources, { 'vim-dadbod-completion', 'nvim_lsp', 'luasnip', 'path' }))
+end)
+
+test('Linux snippet mappings fall back when no snippet jump is available', function()
+  local mapping = setmetatable({ preset = {
+    insert = function(maps)
+      return maps
+    end,
+  } }, {
+    __call = function(_, callback)
+      return callback
+    end,
+    __index = function()
+      return function() end
+    end,
+  })
+  local maps = require('misc.nvim-cmp-mappings').linux({
+    expand_or_locally_jumpable = function()
+      return false
+    end,
+    locally_jumpable = function()
+      return false
+    end,
+  }, { mapping = mapping })
+  local fallbacks = 0
+  local function fallback()
+    fallbacks = fallbacks + 1
+  end
+  maps['<C-h>'](fallback)
+  maps['<C-l>'](fallback)
+  assert(fallbacks == 2)
+end)
+
 print(string.format('%d passed, %d failed', passed, failed))
 if failed > 0 then
   vim.cmd 'cquit 1'
