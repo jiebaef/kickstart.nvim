@@ -81,10 +81,28 @@ local servers = {
   },
 }
 
-if env.nixos then
+if env.nas then
+  servers = {
+    bashls = {
+      settings = { bashIde = { backgroundAnalysisMaxFiles = 0, shellcheckExternalSources = false } },
+    },
+    docker_compose_language_service = {},
+    jsonls = {
+      settings = { json = { schemaDownload = { enable = false } } },
+    },
+    yamlls = {
+      filetypes = { 'yaml' }, -- Compose has its own server.
+      settings = { yaml = { schemaStore = { enable = false }, kubernetesCRDStore = { enable = false } } },
+    },
+    lemminx = {
+      filetypes = { 'xml', 'xsd', 'xsl', 'xslt' },
+      settings = { xml = { downloadExternalResources = { enabled = false } } },
+    },
+  }
+elseif env.nixos then
   servers.nil_ls = {}
 end
-if env.windows then
+if env.windows and not env.nas then
   servers.powershell_es = { shell = vim.fn.executable 'pwsh' == 1 and 'pwsh' or 'powershell' }
 end
 

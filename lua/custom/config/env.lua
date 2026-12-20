@@ -3,9 +3,10 @@ local M = {
   nixos = vim.uv.fs_stat '/etc/NIXOS' ~= nil,
   headless = #vim.api.nvim_list_uis() == 0,
   ssh = vim.env.SSH_CONNECTION ~= nil or vim.env.SSH_TTY ~= nil,
+  hostname = vim.fn.hostname(),
 }
 
-M.profile = vim.env.NVIM_PROFILE or ((M.headless or M.ssh) and 'server' or 'desktop')
+M.profile = vim.env.NVIM_PROFILE or (M.hostname == 'dockerhost' and 'nas' or ((M.headless or M.ssh) and 'server' or 'desktop'))
 M.tool_provider = vim.env.NVIM_TOOL_PROVIDER
 
 -- Keep machine-specific paths and preferences outside the shared configuration.
@@ -19,12 +20,13 @@ if vim.uv.fs_stat(local_path) then
   end
 end
 
-if M.profile ~= 'desktop' and M.profile ~= 'server' then
+if M.profile ~= 'desktop' and M.profile ~= 'server' and M.profile ~= 'nas' then
   vim.notify('Unknown NVIM_PROFILE; using server defaults', vim.log.levels.WARN)
   M.profile = 'server'
 end
 M.desktop = M.profile == 'desktop'
-M.tool_provider = M.tool_provider or ((M.nixos or not M.desktop) and 'system' or 'mason')
+M.nas = M.profile == 'nas'
+M.tool_provider = M.nas and 'system' or (M.tool_provider or ((M.nixos or not M.desktop) and 'system' or 'mason'))
 if M.tool_provider ~= 'system' and M.tool_provider ~= 'mason' then
   vim.notify('Unknown NVIM_TOOL_PROVIDER; using system tools', vim.log.levels.WARN)
   M.tool_provider = 'system'

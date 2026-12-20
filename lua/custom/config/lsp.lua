@@ -7,6 +7,8 @@ local function_commands = {
   svelte = 'svelteserver',
   ts_ls = 'typescript-language-server',
   powershell_es = 'pwsh',
+  jsonls = 'vscode-json-language-server',
+  yamlls = 'yaml-language-server',
 }
 
 function M.setup(servers)

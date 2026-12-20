@@ -17,17 +17,21 @@ Older versions keep Neovim defaults instead of loading incompatible plugins.
 
 ## Profiles and local settings
 
-The default is `desktop` for a local interactive session and `server` for SSH or
-headless sessions. Both retain language support, search, completion, Git tools,
+The default is `nas` on the `dockerhost` machine, `desktop` for other local interactive
+sessions, and `server` for other SSH or headless sessions. Desktop and server profiles retain language support, search, completion, Git tools,
 and normal editing. Database and image-pasting integrations are desktop extras.
 Obsidian, Slime, and the notebook integrations remain disabled.
 
-Set `NVIM_PROFILE=desktop` or `NVIM_PROFILE=server` to override detection. Set
+Set `NVIM_PROFILE=desktop`, `NVIM_PROFILE=server`, or `NVIM_PROFILE=nas` to override detection. Set
 `NVIM_TOOL_PROVIDER=mason` or `NVIM_TOOL_PROVIDER=system` to select tool ownership.
 Desktop sessions default to Mason; server and NixOS sessions default to system tools.
 For WSL, install Linux tools inside WSL and optionally expose `win32yank.exe` for
 clipboard integration. Native Windows prefers `pwsh`, then `powershell`, and otherwise
 retains Neovim's default shell. The shell is configured before plugin loading.
+
+The NAS profile always uses system tools. Its optional LSP configurations are limited
+to Bash, Docker Compose, JSON, YAML, and XML. Missing executables are skipped; broad
+Bash background analysis and automatic schema catalog downloads are disabled.
 
 An optional, Git-ignored `local.lua` in the configuration directory can return overrides:
 

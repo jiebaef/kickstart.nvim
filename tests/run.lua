@@ -32,13 +32,13 @@ local function helpers_for(os, hostname)
   })
 end
 
-local function servers_for(os, hostname)
+local function servers_for(os, hostname, profile)
   return load_with('lua/misc/lsp-servers.lua', {
     require = function(name)
       if name == 'misc.helpers' then
         return helpers_for(os, hostname)
       elseif name == 'custom.config.env' then
-        return { windows = os == 'win32', nixos = hostname == 'nixos' }
+        return { windows = os == 'win32', nixos = hostname == 'nixos', nas = profile == 'nas' }
       end
       return require(name)
     end,
@@ -287,6 +287,9 @@ local function environment(options)
         stdpath = function()
           return '/config'
         end,
+        hostname = function()
+          return options.hostname or 'test-machine'
+        end,
         executable = function(name)
           return (options.executables or {})[name] and 1 or 0
         end,
@@ -314,6 +317,55 @@ test('Explicit profiles and local overrides take precedence over automatic defau
   assert(explicit.desktop and not explicit.mason)
   local local_options = environment { overrides = { profile = 'server', tool_provider = 'mason', nerd_font = true } }
   assert(not local_options.desktop and local_options.mason and local_options.nerd_font)
+end)
+
+test('The NAS hostname selects the minimal profile even outside SSH', function()
+  local nas = environment { hostname = 'dockerhost' }
+  assert(nas.profile == 'nas' and nas.nas)
+  assert(not nas.desktop and not nas.mason and not nas.nerd_font and not nas.clipboard)
+  local explicit = environment { env = { NVIM_PROFILE = 'nas', NVIM_TOOL_PROVIDER = 'mason' } }
+  assert(explicit.nas and explicit.tool_provider == 'system')
+  assert(environment({ hostname = 'dockerhost', env = { NVIM_PROFILE = 'server' } }).profile == 'server')
+  assert(environment({ hostname = 'dockerhost', overrides = { profile = 'desktop' } }).desktop)
+end)
+
+test('NAS servers cover only shell and configuration files without duplicate Compose clients', function()
+  local servers = servers_for('linux', 'dockerhost', 'nas')
+  local names = vim.tbl_keys(servers)
+  table.sort(names)
+  assert(vim.deep_equal(names, { 'bashls', 'docker_compose_language_service', 'jsonls', 'lemminx', 'yamlls' }))
+  assert(servers.bashls.settings.bashIde.backgroundAnalysisMaxFiles == 0)
+  assert(vim.deep_equal(servers.yamlls.filetypes, { 'yaml' }))
+  assert(not servers.jsonls.settings.json.schemaDownload.enable)
+  assert(not servers.yamlls.settings.yaml.schemaStore.enable)
+  assert(not servers.lemminx.settings.xml.downloadExternalResources.enabled)
+end)
+
+test('JSON and YAML function commands do not start when their executable is missing', function()
+  local module = load_with('lua/custom/config/lsp.lua', {
+    vim = setmetatable({ fn = {
+      executable = function()
+        return 0
+      end,
+    } }, { __index = vim }),
+  })
+  for _, name in ipairs { 'jsonls', 'yamlls' } do
+    module.setup {
+      [name] = {
+        cmd = function() end,
+        filetypes = { 'config_test' },
+        root_dir = function(_, callback)
+          callback(vim.fn.getcwd())
+        end,
+      },
+    }
+    local started = false
+    vim.lsp.config[name].root_dir(0, function()
+      started = true
+    end)
+    assert(not started)
+    vim.lsp.enable(name, false)
+  end
 end)
 
 test('Clipboard integration requires a usable provider pair and a desktop profile', function()
