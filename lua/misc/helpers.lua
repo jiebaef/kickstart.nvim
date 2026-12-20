@@ -1,7 +1,7 @@
 local M = {}
 
 M.isLinux = function()
-  return vim.fn.has 'macunix' == 1
+  return vim.fn.has 'linux' == 1
 end
 
 M.isWindows = function()
