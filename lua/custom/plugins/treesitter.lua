@@ -14,6 +14,13 @@ return { -- Highlight, edit, and navigate code
   config = function(_, opts)
     vim.opt.rtp:prepend(opts.parser_install_dir)
     require('nvim-treesitter.configs').setup(opts)
+
+    -- The master branch's Markdown directive expects a single node, but Neovim passes a list.
+    local injections = vim.fs.joinpath(vim.env.VIMRUNTIME, 'queries', 'markdown', 'injections.scm')
+    if vim.fn.filereadable(injections) == 1 then
+      vim.treesitter.query.set('markdown', 'injections', table.concat(vim.fn.readfile(injections), '\n'))
+    end
+
     vim.api.nvim_create_autocmd('FileType', {
       group = vim.api.nvim_create_augroup('custom-treesitter', { clear = true }),
       callback = function(event)

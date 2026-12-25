@@ -130,7 +130,10 @@ the standard Mason Vue package location. No machine-specific global npm path is 
 ### Treesitter
 
 The existing locked `master` branch is retained for parser installation and queries;
-its legacy highlight/indent hooks are disabled. Neovim owns highlighting and, where
+its legacy highlight/indent hooks are disabled. When available, Neovim's bundled
+Markdown injection query handles fenced code blocks because the locked plugin's
+directive expects a single node and Neovim 0.13 supplies a list.
+Neovim owns highlighting and, where
 available, Treesitter indentation. Missing or incompatible parsers leave normal syntax
 and indentation available. Parser installation is explicit:
 
